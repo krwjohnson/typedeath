@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TypeDeath — minimal typing test</title>
+  <style>
+    :root{
+      --bg:#0b0f14;--panel:#121820;--text:#e5e7eb;--muted:#9ca3af;--accent:#7c3aed;--ok:#10b981;--err:#ef4444;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,#0b0f14 0%,#0b1016 100%);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,"Apple Color Emoji","Segoe UI Emoji"}
+    .wrap{max-width:860px;margin:0 auto;padding:28px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{margin:0;font-size:22px;letter-spacing:.3px}
+    .pill{display:inline-flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #1c2430;border-radius:999px;padding:8px 14px;box-shadow:var(--shadow)}
+    .subtitle{margin:0 0 24px;font-size:16px;color:var(--muted)}
+    .timer{font-variant-numeric:tabular-nums}
+    .btns{display:flex;gap:10px;flex-wrap:wrap}
+    button{appearance:none;border:1px solid #1f2937;background:#0f1520;color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;transition:transform .05s ease, border-color .2s ease, background .2s ease}
+    button:hover{border-color:#334155}
+    button:active{transform:translateY(1px)}
+    button.primary{background:linear-gradient(180deg,#151c29,#0e1420);border-color:#2b3545;box-shadow:inset 0 1px 0 rgba(255,255,255,.04), var(--shadow)}
+    button:focus{outline:2px solid var(--accent);outline-offset:2px}
+
+    .card{background:var(--panel);border:1px solid #1c2430;border-radius:18px;padding:18px 18px;box-shadow:var(--shadow)}
+    .grid{display:grid;gap:16px}
+
+    .test{min-height:210px;position:relative;overflow:hidden}
+    .test .line{user-select:none;font-family:ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", monospace;line-height:1.8;word-wrap:break-word}
+    .word{display:inline-block;margin:0 8px 0 0;padding:2px 0;border-bottom:1px solid transparent}
+    .word.active{border-bottom-color:#1f2733}
+    .char{position:relative;display:inline-block;min-width:.66ch}
+    .char.ok{color:var(--ok)}
+    .char.bad{color:var(--err)}
+    .extra{color:var(--err);opacity:.9}
+
+    /* Caret */
+    .caret::after{content:"";position:absolute;right:-1px;top:8%;height:84%;width:2px;background:var(--accent);animation:blink .95s steps(1,end) infinite}
+    @keyframes blink{50%{opacity:0}}
+
+    .muted{color:var(--muted)}
+    .stack{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+
+    .results{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .metric{background:#0e1420;border:1px solid #1e2532;border-radius:14px;padding:12px}
+    .metric .label{font-size:12px;color:var(--muted)}
+    .metric .val{font-size:22px;margin-top:4px}
+
+    .history{display:flex;flex-direction:column;gap:10px}
+    .history .row{display:flex;gap:10px;justify-content:space-between;background:#0e1420;border:1px solid #1e2532;border-radius:12px;padding:10px}
+
+    /* Hidden mobile input to summon keyboard */
+    #ghost{position:absolute;opacity:0;pointer-events:none;height:0;width:0}
+
+    footer{margin-top:18px;color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="pill" aria-live="polite">
+        <strong>TypeDeath</strong>
+        <span class="muted">· 60‑second typing test</span>
+      </div>
+      <div class="pill">
+        <span>⏱️</span>
+        <span class="timer" id="timer">60.0</span>
+      </div>
+    </header>
+    <p class="subtitle">Test your typing with the lyrics of Chuck Schuldiner</p>
+    <main class="grid" role="main">
+      <section class="card" aria-label="Typing test">
+        <div class="stack" style="justify-content:space-between;margin-bottom:10px">
+          <div class="muted">Press <b>Start</b> then just type. Space goes to next word. Backspace edits current word only.</div>
+          <div class="btns">
+            <button id="start" class="primary">Start test</button>
+            <button id="restart" title="Restart test">Restart</button>
+            <button id="copy">Copy result</button>
+            <button id="share">Share</button>
+          </div>
+        </div>
+
+        <div class="test" id="test" aria-live="polite" aria-label="Typing test text. Begin typing after the countdown.">
+          <input id="ghost" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <div class="line" id="line"></div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Results">
+        <div class="results" id="results">
+          <div class="metric"><div class="label">Net WPM</div><div class="val" id="m_net">–</div></div>
+          <div class="metric"><div class="label">Raw WPM</div><div class="val" id="m_raw">–</div></div>
+          <div class="metric"><div class="label">Accuracy</div><div class="val" id="m_acc">–</div></div>
+          <div class="metric"><div class="label">Words</div><div class="val" id="m_words">–</div></div>
+        </div>
+      </section>
+
+      <section class="card" aria-label="History">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div><strong>Recent runs</strong></div>
+          <div class="muted" id="historyEmpty">No runs yet. Smash that Start button.</div>
+        </div>
+        <div class="history" id="history"></div>
+      </section>
+    </main>
+
+    <footer>
+      No frameworks. Dark mode only. Paste is disabled to keep things honest.
+      <div class="muted" style="margin-top:6px;font-size:12px;">
+        <a href="https://www.kristenrwjohnson.com/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">by Kristen Johnson</a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="sentences.js"></script>
+  <script>
+  // ======= TypeDeath MVP (single file, no deps) =======
+  ;(() => {
+    const DURATION = 60000; // 60s
+    const STATE = {
+      running:false, startTs:0, endTs:0, tickHandle:0,
+      wordIdx:0, charIdx:0,
+      typed:[], // per char: 'ok'|'bad'|'extra'
+      counts:{correct:0, incorrect:0, extra:0, missed:0, total:0},
+      wordsCompleted:0,
+      words:[], // array of strings
+    };
+
+    const line = document.getElementById('line');
+    const timerEl = document.getElementById('timer');
+    const btnStart = document.getElementById('start');
+    const btnRestart = document.getElementById('restart');
+    const btnCopy = document.getElementById('copy');
+    const btnShare = document.getElementById('share');
+    const results = {
+      net: document.getElementById('m_net'),
+      raw: document.getElementById('m_raw'),
+      acc: document.getElementById('m_acc'),
+      words: document.getElementById('m_words'),
+    };
+    const historyList = document.getElementById('history');
+    const historyEmpty = document.getElementById('historyEmpty');
+    const ghost = document.getElementById('ghost');
+
+    const SENTENCES = window.TYPE_DEATH_SENTENCES || [];
+
+    // --- Utils ---
+    const clamp = (n,min,max)=>Math.max(min,Math.min(max,n));
+    const pickText = () => {
+      // Build words until we exceed viewport a bit
+      const words=[]; let i=0; while(words.length<220){
+        const s = SENTENCES[(i++ + Math.floor(Math.random()*SENTENCES.length)) % SENTENCES.length];
+        s.split(/\s+/).forEach(w=>words.push(w.replace(/[^\x20-\x7E]/g,'')));
+      }
+      return words;
+    };
+    const wordsToHtml = (words) => words.map((w,wi)=>`<span class="word${wi===0?' active':''}" data-i="${wi}">`+
+      [...w].map((ch,ci)=>`<span class="char" data-ci="${ci}">${escapeHtml(ch)}</span>`).join("")+`<span class="extra"></span></span>`).join(" ");
+    const escapeHtml = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+
+    const focusGhost = () => { ghost.focus({preventScroll:true}); };
+
+    const resetState = () => {
+      clearInterval(STATE.tickHandle); STATE.tickHandle=0;
+      STATE.running=false; STATE.startTs=0; STATE.endTs=0;
+      STATE.wordIdx=0; STATE.charIdx=0; STATE.typed=[];
+      STATE.counts={correct:0,incorrect:0,extra:0,missed:0,total:0};
+      STATE.wordsCompleted=0;
+      STATE.words=pickText();
+      line.innerHTML = wordsToHtml(STATE.words);
+      updateCaret();
+      setTimer(DURATION);
+      renderMetrics();
+    };
+
+    const setTimer = (ms) => {
+      timerEl.textContent = (ms/1000).toFixed(1);
+    };
+
+    const start = () => {
+      if(STATE.running) return;
+      // tiny 3..2..1 visual via timer text
+      let c=3; timerEl.textContent = '3';
+      const cd = setInterval(()=>{
+        c--; if(c>0){timerEl.textContent=String(c);} else {clearInterval(cd); beginRun();}
+      }, 700);
+      focusGhost();
+    };
+
+    const beginRun = () => {
+      STATE.running=true; STATE.startTs=performance.now(); STATE.endTs=STATE.startTs + DURATION;
+      STATE.tickHandle = setInterval(()=>{
+        const now = performance.now();
+        const left = clamp(STATE.endTs - now, 0, DURATION);
+        setTimer(left);
+        if(left<=0){ finish(); }
+      }, 100);
+      focusGhost();
+    };
+
+    const finish = () => {
+      if(!STATE.running) return;
+      STATE.running=false; clearInterval(STATE.tickHandle); STATE.tickHandle=0; setTimer(0);
+      // count missed for current word
+      const curW = STATE.words[STATE.wordIdx] || '';
+      const remaining = Math.max(0, curW.length - STATE.charIdx);
+      STATE.counts.missed += remaining;
+      renderMetrics();
+      saveRun();
+    };
+
+    // --- Input handling ---
+    const onKeyDown = (e) => {
+      if(!STATE.running){
+        if(e.key === 'Enter'){ start(); e.preventDefault(); }
+        return;
+      }
+      // Block paste and most modifiers
+      if((e.ctrlKey||e.metaKey) && ['v','V','x','X','c','C','a','A'].includes(e.key)) { e.preventDefault(); return; }
+      if(e.key === 'Tab'){ e.preventDefault(); return; }
+
+      const curW = STATE.words[STATE.wordIdx];
+      const wordEl = line.querySelector(`.word[data-i="${STATE.wordIdx}"]`);
+      const extraEl = wordEl.querySelector('.extra');
+
+      if(e.key === ' '){ // finalize word
+        e.preventDefault();
+        finalizeWord();
+        return;
+      }
+
+      if(e.key === 'Backspace'){
+        e.preventDefault();
+        if(STATE.charIdx>0){
+          // remove last typed
+          const lastType = STATE.typed.pop();
+          if(lastType==='ok'){ STATE.counts.correct--; STATE.counts.total--; markChar(STATE.wordIdx, STATE.charIdx-1, null); }
+          else if(lastType==='bad'){ STATE.counts.incorrect--; STATE.counts.total--; markChar(STATE.wordIdx, STATE.charIdx-1, null); }
+          else if(lastType==='extra'){ STATE.counts.extra--; STATE.counts.total--; extraEl.lastChild && extraEl.removeChild(extraEl.lastChild); }
+          STATE.charIdx--;
+          updateCaret();
+          renderMetrics();
+        }
+        return;
+      }
+
+      // printable character
+      if(e.key.length===1){
+        const ch = e.key;
+        if(STATE.charIdx < curW.length){
+          const sourceCh = curW[STATE.charIdx];
+          const ok = (ch === sourceCh);
+          STATE.typed.push(ok? 'ok':'bad');
+          if(ok) STATE.counts.correct++; else STATE.counts.incorrect++;
+          STATE.counts.total++;
+          markChar(STATE.wordIdx, STATE.charIdx, ok? 'ok':'bad');
+        } else {
+          STATE.typed.push('extra');
+          STATE.counts.extra++; STATE.counts.total++;
+          const span = document.createElement('span'); span.className='char extra'; span.textContent=ch;
+          extraEl.appendChild(span);
+        }
+        STATE.charIdx++;
+        updateCaret();
+        renderMetrics();
+        e.preventDefault();
+      }
+    };
+
+    const markChar = (wi, ci, cls) => {
+      const el = line.querySelector(`.word[data-i="${wi}"] .char[data-ci="${ci}"]`);
+      if(!el) return;
+      el.classList.remove('ok','bad');
+      if(cls==='ok') el.classList.add('ok');
+      if(cls==='bad') el.classList.add('bad');
+    };
+
+    const updateActiveWord = () => {
+      line.querySelectorAll('.word').forEach(w=>w.classList.remove('active'));
+      const w = line.querySelector(`.word[data-i="${STATE.wordIdx}"]`);
+      if(w) w.classList.add('active');
+    };
+
+    const updateCaret = () => {
+      line.querySelectorAll('.char, .extra span').forEach(el=>el.classList.remove('caret'));
+      const curW = STATE.words[STATE.wordIdx] || '';
+      const wordEl = line.querySelector(`.word[data-i="${STATE.wordIdx}"]`);
+      if(!wordEl) return;
+      const extras = wordEl.querySelector('.extra');
+      if(STATE.charIdx < curW.length){
+        const cEl = wordEl.querySelector(`.char[data-ci="${STATE.charIdx}"]`);
+        cEl && cEl.classList.add('caret');
+      } else {
+        // caret after extras or after last char
+        const lastExtra = extras.lastChild;
+        if(lastExtra) lastExtra.classList.add('caret');
+        else {
+          const lastChar = wordEl.querySelector(`.char[data-ci="${curW.length-1}"]`);
+          lastChar && lastChar.classList.add('caret');
+        }
+      }
+      updateActiveWord();
+    };
+
+    const finalizeWord = () => {
+      const curW = STATE.words[STATE.wordIdx] || '';
+      // add missed count for remaining untyped chars (if any)
+      const remaining = Math.max(0, curW.length - Math.min(STATE.charIdx, curW.length));
+      STATE.counts.missed += remaining;
+      STATE.wordsCompleted++;
+
+      // move to next word
+      STATE.wordIdx++; STATE.charIdx=0; STATE.typed=[];
+      updateCaret();
+    };
+
+    // --- Metrics & History ---
+    const compute = () => {
+      const elapsedMs = STATE.running ? Math.max(1, performance.now() - STATE.startTs) : DURATION;
+      const elapsedMin = elapsedMs / 60000;
+      const rawWpm = (STATE.counts.total / 5) / elapsedMin;
+      const netWpm = (STATE.counts.correct / 5) / elapsedMin; // correct chars only
+      const acc = STATE.counts.total>0 ? (STATE.counts.correct / STATE.counts.total) : 0;
+      return { rawWpm, netWpm, acc };
+    };
+
+    const renderMetrics = () => {
+      const {rawWpm, netWpm, acc} = compute();
+      results.net.textContent = isFinite(netWpm)? Math.round(netWpm).toString() : '0';
+      results.raw.textContent = isFinite(rawWpm)? Math.round(rawWpm).toString() : '0';
+      results.acc.textContent = (acc*100).toFixed(0) + '%';
+      results.words.textContent = String(STATE.wordsCompleted);
+    };
+
+    const loadHistory = () => {
+      try{ return JSON.parse(localStorage.getItem('tt_history_v1')||'[]'); }catch{return []}
+    };
+    const saveHistory = (arr) => localStorage.setItem('tt_history_v1', JSON.stringify(arr.slice(0,50)));
+
+    const saveRun = () => {
+      const {rawWpm, netWpm, acc} = compute();
+      const run = {
+        id: Math.random().toString(36).slice(2),
+        at: Date.now(),
+        duration: 60,
+        rawWpm: Math.round(rawWpm),
+        netWpm: Math.round(netWpm),
+        accuracy: +(acc.toFixed(3)),
+        chars: {...STATE.counts},
+        wordsCompleted: STATE.wordsCompleted,
+      };
+      const hist = loadHistory();
+      hist.unshift(run); saveHistory(hist);
+      renderHistory();
+    };
+
+    const renderHistory = () => {
+      const hist = loadHistory();
+      historyList.innerHTML = '';
+      if(hist.length===0){ historyEmpty.style.display='block'; return; }
+      historyEmpty.style.display='none';
+      hist.slice(0,5).forEach(h => {
+        const r = document.createElement('div'); r.className='row';
+        const d = new Date(h.at);
+        r.innerHTML = `<div><div><strong>${h.netWpm} WPM</strong> <span class="muted">net</span></div>
+          <div class="muted" style="font-size:12px">Acc ${(h.accuracy*100).toFixed(0)}% · Raw ${h.rawWpm} · Words ${h.wordsCompleted}</div></div>
+          <div class="muted" style="font-variant-numeric:tabular-nums">${d.toLocaleString()}</div>`;
+        historyList.appendChild(r);
+      });
+    };
+
+    // --- Copy & Share ---
+    const makeSummary = () => {
+      const {rawWpm, netWpm, acc} = compute();
+      return `TypeDeath — 60s typing test\nNet WPM: ${Math.round(netWpm)}\nRaw WPM: ${Math.round(rawWpm)}\nAccuracy: ${(acc*100).toFixed(0)}%\nWords: ${STATE.wordsCompleted}`;
+    };
+
+    btnCopy.addEventListener('click', async()=>{
+      try{ await navigator.clipboard.writeText(makeSummary()); btnCopy.textContent='Copied!'; setTimeout(()=>btnCopy.textContent='Copy result',1200);}catch{ alert('Copy failed'); }
+    });
+    btnShare.addEventListener('click', async()=>{
+      const text = makeSummary();
+      if(navigator.share){ try{ await navigator.share({title:'TypeDeath result', text}); }catch{} }
+      else { try{ await navigator.clipboard.writeText(text); alert('Result copied to clipboard'); }catch{ alert(text); } }
+    });
+
+    // --- Buttons ---
+    btnStart.addEventListener('click', start);
+    btnRestart.addEventListener('click', ()=>{ resetState(); focusGhost(); });
+
+    // Prevent paste cheating anywhere in the test area
+    document.addEventListener('paste', e=>{ e.preventDefault(); });
+
+    // Route keystrokes
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('click', ()=> focusGhost());
+
+    // Init
+    resetState();
+    renderHistory();
+  })();
+  </script>
+</body>
+</html>
