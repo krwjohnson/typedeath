@@ -12,13 +12,13 @@ window.TYPE_DEATH_SENTENCES = [
   "Your decayed guts you soon will taste.",
   "Unholy feeling grows deep inside.",
   "Choking on your guts you open wide.",
-  "Controlling the minds of the bloodthristy dead.",
+  "Controlling the minds of the bloodthirsty dead.",
   "Unholy seizure slicing through your head.",
   "Who will survive only time will tell.",
   "Dripping from your mouth comes a rancid smell.",
   "Lobotomised corpse shredding your flesh.",
   "Leaving your body a bloody mess.",
   "Watching the darkness, invisible black.",
-  "casting a shadow, a blinding black.",
-  "guarded by hope, my soul is kept safe from the bloody claws."
+  "Casting a shadow, a blinding black.",
+  "Guarded by hope, my soul is kept safe from the bloody claws."
 ];

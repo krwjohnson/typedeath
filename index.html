@@ -17,8 +17,12 @@
     h1{margin:0;font-size:22px;letter-spacing:.3px}
     .pill{display:inline-flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #1c2430;border-radius:999px;padding:8px 14px;box-shadow:var(--shadow)}
     .subtitle{margin:0 0 24px;font-size:16px;color:var(--muted)}
+    .hidden{display:none!important}
     .countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,15,20,.92);font-size:14vw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text);transition:opacity .2s ease;opacity:0;pointer-events:none;z-index:999}
     .countdown.visible{opacity:1;pointer-events:auto}
+    .post-run{background:#0e1420;border:1px solid #1e2532;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+    .post-run h2{margin:0;font-size:20px}
+    .post-run p{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
     .timer{font-variant-numeric:tabular-nums}
     .btns{display:flex;gap:10px;flex-wrap:wrap}
     button{appearance:none;border:1px solid #1f2937;background:#0f1520;color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;transition:transform .05s ease, border-color .2s ease, background .2s ease}
@@ -65,7 +69,7 @@
     <header>
       <div class="pill" aria-live="polite">
         <strong>TypeDeath</strong>
-        <span class="muted">· 60‑second typing test</span>
+        <span class="muted">· 60‑second typing test with death metal lyrics</span>
       </div>
       <div class="pill">
         <span>⏱️</span>
@@ -89,6 +93,13 @@
         <div class="test" id="test" aria-live="polite" aria-label="Typing test text. Begin typing after the countdown.">
           <input id="ghost" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <div class="line" id="line"></div>
+        </div>
+        <div id="postRun" class="post-run hidden" aria-live="polite">
+          <h2 id="postRunHeadline"></h2>
+          <p id="postRunSummary"></p>
+          <div class="btns">
+            <button id="newTest" class="primary">Start new test</button>
+          </div>
         </div>
       </section>
 
@@ -149,6 +160,11 @@
     const historyEmpty = document.getElementById('historyEmpty');
     const ghost = document.getElementById('ghost');
     const countdownOverlay = document.getElementById('countdownOverlay');
+    const testWrap = document.getElementById('test');
+    const postRun = document.getElementById('postRun');
+    const postRunHeadline = document.getElementById('postRunHeadline');
+    const postRunSummary = document.getElementById('postRunSummary');
+    const btnNewTest = document.getElementById('newTest');
 
     const SENTENCES = window.TYPE_DEATH_SENTENCES || [];
 
@@ -181,6 +197,11 @@
       countdownOverlay.setAttribute('aria-hidden', 'true');
     };
 
+    const hidePostRun = () => {
+      postRun.classList.add('hidden');
+      testWrap.classList.remove('hidden');
+    };
+
     const resetState = () => {
       clearInterval(STATE.tickHandle); STATE.tickHandle=0;
       clearInterval(STATE.countdownHandle); STATE.countdownHandle=0;
@@ -193,6 +214,9 @@
       updateCaret();
       setTimer(DURATION);
       renderMetrics();
+      hidePostRun();
+      postRunHeadline.textContent='';
+      postRunSummary.textContent='';
       hideCountdown();
       btnStart.disabled=false;
     };
@@ -203,6 +227,7 @@
 
     const start = () => {
       if(STATE.running || STATE.countdownHandle) return;
+      if(!postRun.classList.contains('hidden')) resetState();
       let c = 3;
       timerEl.textContent = String(c);
       showCountdown(c);
@@ -236,13 +261,13 @@
     const finish = () => {
       if(!STATE.running) return;
       STATE.running=false; clearInterval(STATE.tickHandle); STATE.tickHandle=0; setTimer(0);
-      btnStart.disabled=false;
       // count missed for current word
       const curW = STATE.words[STATE.wordIdx] || '';
       const remaining = Math.max(0, curW.length - STATE.charIdx);
       STATE.counts.missed += remaining;
       renderMetrics();
       saveRun();
+      showPostRun();
     };
 
     // --- Input handling ---
@@ -368,6 +393,16 @@
       results.words.textContent = String(STATE.wordsCompleted);
     };
 
+    const showPostRun = () => {
+      const {rawWpm, netWpm, acc} = compute();
+      postRunHeadline.textContent = `${isFinite(netWpm)? Math.round(netWpm) : 0} WPM net`;
+      postRunSummary.textContent = `Raw ${isFinite(rawWpm)? Math.round(rawWpm) : 0} · Accuracy ${(acc*100).toFixed(0)}% · Words ${STATE.wordsCompleted}`;
+      postRun.classList.remove('hidden');
+      testWrap.classList.add('hidden');
+      btnStart.disabled = true;
+      btnNewTest.focus({preventScroll:true});
+    };
+
     const loadHistory = () => {
       try{ return JSON.parse(localStorage.getItem('tt_history_v1')||'[]'); }catch{return []}
     };
@@ -423,6 +458,7 @@
     // --- Buttons ---
     btnStart.addEventListener('click', start);
     btnRestart.addEventListener('click', ()=>{ resetState(); focusGhost(); });
+    btnNewTest.addEventListener('click', ()=>{ resetState(); start(); });
 
     // Prevent paste cheating anywhere in the test area
     document.addEventListener('paste', e=>{ e.preventDefault(); });
