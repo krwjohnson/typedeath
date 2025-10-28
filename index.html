@@ -17,6 +17,8 @@
     h1{margin:0;font-size:22px;letter-spacing:.3px}
     .pill{display:inline-flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #1c2430;border-radius:999px;padding:8px 14px;box-shadow:var(--shadow)}
     .subtitle{margin:0 0 24px;font-size:16px;color:var(--muted)}
+    .countdown{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(11,15,20,.92);font-size:14vw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text);transition:opacity .2s ease;opacity:0;pointer-events:none;z-index:999}
+    .countdown.visible{opacity:1;pointer-events:auto}
     .timer{font-variant-numeric:tabular-nums}
     .btns{display:flex;gap:10px;flex-wrap:wrap}
     button{appearance:none;border:1px solid #1f2937;background:#0f1520;color:var(--text);padding:10px 14px;border-radius:12px;cursor:pointer;transition:transform .05s ease, border-color .2s ease, background .2s ease}
@@ -70,6 +72,7 @@
         <span class="timer" id="timer">60.0</span>
       </div>
     </header>
+    <div id="countdownOverlay" class="countdown" tabindex="-1" aria-hidden="true"></div>
     <p class="subtitle">Test your typing with the lyrics of Chuck Schuldiner</p>
     <main class="grid" role="main">
       <section class="card" aria-label="Typing test">
@@ -127,6 +130,7 @@
       counts:{correct:0, incorrect:0, extra:0, missed:0, total:0},
       wordsCompleted:0,
       words:[], // array of strings
+      countdownHandle:0,
     };
 
     const line = document.getElementById('line');
@@ -144,6 +148,7 @@
     const historyList = document.getElementById('history');
     const historyEmpty = document.getElementById('historyEmpty');
     const ghost = document.getElementById('ghost');
+    const countdownOverlay = document.getElementById('countdownOverlay');
 
     const SENTENCES = window.TYPE_DEATH_SENTENCES || [];
 
@@ -163,8 +168,22 @@
 
     const focusGhost = () => { ghost.focus({preventScroll:true}); };
 
+    const showCountdown = (val) => {
+      countdownOverlay.textContent = val;
+      countdownOverlay.classList.add('visible');
+      countdownOverlay.setAttribute('aria-hidden', 'false');
+      countdownOverlay.focus({preventScroll:true});
+    };
+
+    const hideCountdown = () => {
+      countdownOverlay.textContent = '';
+      countdownOverlay.classList.remove('visible');
+      countdownOverlay.setAttribute('aria-hidden', 'true');
+    };
+
     const resetState = () => {
       clearInterval(STATE.tickHandle); STATE.tickHandle=0;
+      clearInterval(STATE.countdownHandle); STATE.countdownHandle=0;
       STATE.running=false; STATE.startTs=0; STATE.endTs=0;
       STATE.wordIdx=0; STATE.charIdx=0; STATE.typed=[];
       STATE.counts={correct:0,incorrect:0,extra:0,missed:0,total:0};
@@ -174,6 +193,8 @@
       updateCaret();
       setTimer(DURATION);
       renderMetrics();
+      hideCountdown();
+      btnStart.disabled=false;
     };
 
     const setTimer = (ms) => {
@@ -181,13 +202,24 @@
     };
 
     const start = () => {
-      if(STATE.running) return;
-      // tiny 3..2..1 visual via timer text
-      let c=3; timerEl.textContent = '3';
-      const cd = setInterval(()=>{
-        c--; if(c>0){timerEl.textContent=String(c);} else {clearInterval(cd); beginRun();}
+      if(STATE.running || STATE.countdownHandle) return;
+      let c = 3;
+      timerEl.textContent = String(c);
+      showCountdown(c);
+      btnStart.disabled = true;
+      STATE.countdownHandle = setInterval(()=>{
+        c--;
+        if(c>0){
+          timerEl.textContent = String(c);
+          countdownOverlay.textContent = c;
+        } else {
+          clearInterval(STATE.countdownHandle);
+          STATE.countdownHandle = 0;
+          hideCountdown();
+          setTimer(DURATION);
+          beginRun();
+        }
       }, 700);
-      focusGhost();
     };
 
     const beginRun = () => {
@@ -204,6 +236,7 @@
     const finish = () => {
       if(!STATE.running) return;
       STATE.running=false; clearInterval(STATE.tickHandle); STATE.tickHandle=0; setTimer(0);
+      btnStart.disabled=false;
       // count missed for current word
       const curW = STATE.words[STATE.wordIdx] || '';
       const remaining = Math.max(0, curW.length - STATE.charIdx);
